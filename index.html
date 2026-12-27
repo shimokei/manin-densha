@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>満員電車になんとかして乗る.com | あそびば</title>
+<meta name="description" content="満員電車に乗るためなら何をしてもいいゲーム。カーソル、ビーム、土下座、体を薄くする。なんとしてもこの電車にのれ！全部ドット絵。">
+<meta property="og:title" content="満員電車になんとかして乗る.com">
+<meta property="og:description" content="乗車率250%。カーソルで人をずらし、ビームを撃ち、土下座する。なんとしてもこの電車にのれ！">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="assets/common.css?v=1">
+<script src="assets/analytics.js?v=1"></script>
+<style>
+  body { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  .sprites-row { display:flex; align-items:flex-end; gap:10px; justify-content:center; margin:8px 0; }
+  .sprites-row canvas, .crowd-sprite, #hero-sprite, .cursor-sprite { image-rendering: pixelated; }
+  .choice-btn { display:block; width:100%; text-align:left; margin:8px 0; padding:14px; min-height:48px;
+    background:var(--cp-surface); color:var(--cp-text); border:2px solid var(--cp-border); border-radius:12px; font-size:1rem; cursor:pointer; }
+  .choice-btn:active { border-color:var(--cp-accent); transform:scale(.99); }
+  .announce { background:var(--cp-accent-soft); border-radius:10px; padding:10px 12px; font-size:.92rem; }
+  .react { min-height:1.7em; font-weight:700; }
+  #act-area { position:relative; border:3px solid var(--cp-border); border-radius:14px; padding:12px; cursor:pointer; overflow:hidden; }
+  #act-crowd { position:relative; height:120px; }
+  .crowd-sprite { position:absolute; bottom:26px; }
+  #hero-sprite { position:absolute; bottom:22px; left:2%; transition:transform .08s; z-index:2; }
+  .cursor-sprite { position:absolute; top:0; right:8%; }
+  .shake { animation:shk .12s; }
+  @keyframes shk { 0%{transform:translateX(0)} 50%{transform:translateX(-3px)} 100%{transform:translateX(0)} }
+  .bar-wrap { background:var(--cp-border); border-radius:999px; height:20px; overflow:hidden; margin:10px 0; }
+  #act-progress { height:100%; width:100%; background:var(--cp-accent); transform:scaleX(0); transform-origin:left; }
+  .big-time { font-size:1.6rem; font-weight:800; text-align:center; }
+  .ending-gag { border:3px solid var(--cp-accent); }
+  .ending-win { border:3px solid #2e9e5b; }
+  .ending-fail { filter:none; border:3px solid var(--cp-border); }
+  .ending-fail #res-title { color:var(--cp-muted); }
+  .ending-pain { border:3px solid #d23b3b; background:#2a1215; color:#f5dede; }
+  .ending-wait { border:3px dashed var(--cp-border); }
+  .zukan-row { padding:8px 10px; border-bottom:1px solid var(--cp-border); }
+  .zukan-row:not(.got) { color:var(--cp-muted); }
+  button:focus-visible, .choice-btn:focus-visible { outline:3px solid var(--cp-accent); outline-offset:2px; }
+</style>
+</head>
+<body>
+<div class="cp-wrap">
+
+  <!-- タイトル -->
+  <div id="scr-title">
+    <div class="cp-card" style="text-align:center">
+      <span class="cp-tag">ゲーム</span>
+      <h1 style="font-size:1.45rem;margin:.4em 0">満員電車になんとかして<br>乗る.com</h1>
+      <p class="cp-meta">ドットコムは、ドット絵の「ドット」と、混むの「混む」です。</p>
+      <div class="sprites-row">
+        <canvas id="title-salary"></canvas><canvas id="title-hero"></canvas><canvas id="title-lady"></canvas>
+      </div>
+      <p>乗車率250%。ドアは開いた。あとは、なんとしても乗るだけ。<br>カーソルで人をずらしてもいい。ビームを撃ってもいい。土下座してもいい。<b>何をしてもオッケー。</b></p>
+      <p><button class="cp-btn" id="btn-start" type="button">▶ ホームへ出る</button></p>
+      <p>
+        <button class="cp-btn secondary" id="btn-zukan" type="button">📖 エンディング図鑑</button>
+        <button class="cp-btn secondary" id="btn-sound" type="button">🔊 音ON</button>
+      </p>
+      <p class="cp-meta" id="title-rec"></p>
+      <p class="cp-meta">遊び方：場面ごとに手段を3回選ぶ（混み率と迷惑度が変わる）→ 最後は8秒連打で押し込んで乗る。迷惑度100で通報。やりすぎ注意。</p>
+    </div>
+  </div>
+
+  <!-- 前半：手段選択 -->
+  <div id="scr-prep" style="display:none">
+    <div class="cp-card">
+      <h2 id="prep-title"></h2>
+      <p class="announce" id="prep-announce"></p>
+      <p id="prep-meters"></p>
+      <div id="prep-choices"></div>
+      <p class="react" id="prep-react"></p>
+    </div>
+  </div>
+
+  <!-- 後半：乗り込みアクション -->
+  <div id="scr-action" style="display:none">
+    <div class="cp-card">
+      <h2>🚪 のりこめ！連打で押し込め！</h2>
+      <p id="act-info"></p>
+      <div class="big-time">発車まで <span id="act-time">8.0</span> 秒　<span id="act-count">0 連打</span></div>
+      <div class="bar-wrap"><div id="act-progress"></div></div>
+      <div id="act-area">
+        <div id="act-crowd"></div>
+        <p class="cp-meta" style="text-align:center">ここを連打！ 自分（青）がドアにめり込めば乗車成功</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 結果 -->
+  <div id="scr-result" style="display:none">
+    <div class="cp-card" id="res-card">
+      <p style="font-size:1.3rem;font-weight:800" id="res-shout"></p>
+      <h2 id="res-title"></h2>
+      <p id="res-text"></p>
+      <p><i id="res-last"></i></p>
+      <p class="cp-meta" id="res-stats"></p>
+      <p>
+        <button class="cp-btn" id="btn-again" type="button">もう一度乗る</button>
+        <button class="cp-btn secondary" id="btn-share" type="button">結果をコピーしてシェア</button>
+        <button class="cp-btn secondary" id="btn-title" type="button">タイトルへもどる</button>
+      </p>
+    </div>
+  </div>
+
+  <!-- 図鑑 -->
+  <div id="scr-zukan" style="display:none">
+    <div class="cp-card">
+      <h2>📖 エンディング図鑑　<span id="zukan-count"></span></h2>
+      <div id="zukan-list"></div>
+      <p><button class="cp-btn secondary" id="btn-zukan-back" type="button">タイトルへもどる</button></p>
+    </div>
+  </div>
+
+  <footer class="cp-footer">あそびば</footer>
+</div>
+<script src="assets/logic.js?v=1"></script>
+<script src="assets/game.js?v=1"></script>
+</body>
+</html>
