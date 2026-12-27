@@ -128,7 +128,11 @@ var cv, ctx;
 var run = null, world = null, state = "title"; // title|intro|play|stageclear|result|zukan
 var rafId = null, lastTs = 0, acc = 0;
 var floats = []; // {x,y,text,life}
-var joy = { active: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
+/* ゲームパッド入力：十字キーの押下状態（方向ごとにポインタを追跡） */
+var pad = { up: false, down: false, left: false, right: false };
+/* テストフック用の外部ベクトル（setJoy互換） */
+var extVec = { active: false, x: 0, y: 0 };
+var padUiShown = null;
 var ptr = { x: 210, y: 300 };
 var kb = {};
 var lastShoveSnd = 0, winHintShown = false;
@@ -154,9 +158,29 @@ function show(id) {
   ["scr-title", "scr-game", "scr-result", "scr-zukan"].forEach(function (s) { $(s).style.display = (s === id) ? "block" : "none"; });
 }
 
+/* ---------- コントローラ表示・リセット ---------- */
+function syncPadUi() {
+  var showCtl = state === "play" && !!world && !world.over;
+  if (padUiShown === showCtl) return;
+  padUiShown = showCtl;
+  var el = $("pad-ui");
+  if (el) el.style.display = showCtl ? "block" : "none";
+}
+function padBtnClass(el, on) {
+  var base = "pad-btn";
+  el.className = on ? base + " on" : base;
+}
+function resetPad() {
+  pad.up = pad.down = pad.left = pad.right = false;
+  extVec.active = false; extVec.x = 0; extVec.y = 0;
+  ["pad-up", "pad-down", "pad-left", "pad-right"].forEach(function (id) {
+    var el = $(id); if (el) padBtnClass(el, false);
+  });
+}
+
 /* ---------- タイトル ---------- */
 function renderTitle() {
-  state = "title"; stopLoop();
+  state = "title"; stopLoop(); resetPad(); syncPadUi();
   var r = cleanRec();
   $("title-rec").innerHTML = "挑戦 " + r.plays + " 回／全駅制覇 " + r.boarded + " 回／ゲームオーバー " + r.gameover + " 回／エンディング " + Object.keys(r.endings).length + "／" + L.ENDINGS.length + " 種";
   $("btn-sound").textContent = soundOn ? "🔊 音ON" : "🔇 音OFF";
@@ -180,7 +204,7 @@ function setupStage(idx) {
   run.stage = idx;
   world = L.createWorld(idx, (Math.random() * 1e9) | 0, run.annoy);
   floats = []; acc = 0; winHintShown = false;
-  joy.active = false;
+  resetPad();
   var cfg = world.cfg;
   $("ov-title").textContent = cfg.name;
   $("ov-text").textContent = cfg.intro + "（制限時間" + cfg.time + "秒／乗車率" + cfg.crowdRate + "%）";
@@ -201,6 +225,7 @@ function stopLoop() { if (rafId != null) { cancelAnimationFrame(rafId); rafId = 
 
 function loop(ts) {
   rafId = requestAnimationFrame(loop);
+  syncPadUi();
   if (!lastTs) lastTs = ts;
   var dt = Math.min(100, ts - lastTs); lastTs = ts;
   if (state === "play" && world && !world.over) {
@@ -220,14 +245,12 @@ function loop(ts) {
   if (world && state !== "title") draw();
 }
 function currentInput() {
+  // 移動は十字キー＋キーボード＋テスト用ベクトルの合成。
+  // カーソル発動中も十字キーで移動でき、画面ドラッグは指カーソルの操作に使う。
   var mx = 0, my = 0;
-  if (world && world.cursorT > 0) {
-    // カーソル発動中：ポインタはカーソル操作、移動はキーボードのみ
-    if (kb.left) mx -= 1; if (kb.right) mx += 1; if (kb.up) my -= 1; if (kb.down) my += 1;
-    return { mx: mx, my: my, cx: ptr.x, cy: ptr.y };
-  }
-  if (joy.active) { mx = joy.dx; my = joy.dy; }
-  else { if (kb.left) mx -= 1; if (kb.right) mx += 1; if (kb.up) my -= 1; if (kb.down) my += 1; }
+  if (pad.left) mx -= 1; if (pad.right) mx += 1; if (pad.up) my -= 1; if (pad.down) my += 1;
+  if (kb.left) mx -= 1; if (kb.right) mx += 1; if (kb.up) my -= 1; if (kb.down) my += 1;
+  if (extVec.active) { mx += extVec.x; my += extVec.y; }
   return { mx: mx, my: my, cx: ptr.x, cy: ptr.y };
 }
 function drainEvents() {
@@ -284,7 +307,7 @@ function finishRun(cleared) {
   r.endings[end.id] = true;
   if (run.clearedStages > r.bestStage) r.bestStage = run.clearedStages;
   saveRec(r);
-  state = "result"; stopLoop();
+  state = "result"; stopLoop(); resetPad(); syncPadUi();
   $("res-card").className = "cp-card ending-" + end.cat;
   $("res-shout").textContent = end.shout;
   $("res-title").textContent = "【" + end.title + "】";
@@ -334,7 +357,9 @@ function updateToolButtons() {
     btnCache[id] = key;
     btn.disabled = !usable;
     btn.className = "tool-btn" + (active ? " active-tool" : usable ? " ready" : "");
-    btn.innerHTML = L.TOOLS[id].label + "<small>" + sub + "</small>";
+    var subEl = (typeof btn.querySelector === "function") ? btn.querySelector(".tb-sub") : null;
+    if (subEl) { if (subEl.textContent !== sub) subEl.textContent = sub; }
+    else btn.innerHTML = L.TOOLS[id].label + "<small>" + sub + "</small>";
   });
 }
 
@@ -411,13 +436,6 @@ function draw() {
     ctx.beginPath(); ctx.arc(ptr.x, ptr.y, 30, 0, 7); ctx.stroke();
     ctx.drawImage(CURSOR_SPR, ptr.x - 6, ptr.y - 4, 44, 44);
   }
-  // スティック
-  if (joy.active) {
-    ctx.fillStyle = "rgba(32,36,44,.18)";
-    ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 46, 0, 7); ctx.fill();
-    ctx.fillStyle = "rgba(32,36,44,.4)";
-    ctx.beginPath(); ctx.arc(joy.ox + joy.dx * 34, joy.oy + joy.dy * 34, 20, 0, 7); ctx.fill();
-  }
   // 浮き文字
   ctx.textAlign = "center"; ctx.font = "bold 12px sans-serif";
   for (var f = 0; f < floats.length; f++) {
@@ -440,25 +458,14 @@ function toWorld(e) {
   return { x: (e.clientX - rect.left) * F.W / rect.width, y: (e.clientY - rect.top) * F.H / rect.height };
 }
 function bindInput() {
+  // Canvasのタッチは指カーソルの位置（カーソル発動中）専用。移動は十字キーが担う。
   cv.addEventListener("pointerdown", function (e) {
     e.preventDefault(); ac();
     var pos = toWorld(e); ptr.x = pos.x; ptr.y = pos.y;
-    if (world && world.cursorT > 0) return;
-    joy.active = true; joy.id = e.pointerId; joy.ox = pos.x; joy.oy = pos.y; joy.dx = 0; joy.dy = 0;
-    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   });
   cv.addEventListener("pointermove", function (e) {
     var pos = toWorld(e); ptr.x = pos.x; ptr.y = pos.y;
-    if (joy.active && e.pointerId === joy.id) {
-      var dx = (pos.x - joy.ox) / 46, dy = (pos.y - joy.oy) / 46;
-      var m = Math.hypot(dx, dy);
-      if (m > 1) { dx /= m; dy /= m; }
-      joy.dx = dx; joy.dy = dy;
-    }
   });
-  function endJoy(e) { if (joy.active && e.pointerId === joy.id) { joy.active = false; joy.dx = 0; joy.dy = 0; } }
-  cv.addEventListener("pointerup", endJoy);
-  cv.addEventListener("pointercancel", endJoy);
   document.addEventListener("keydown", function (e) {
     var k = e.key.toLowerCase();
     if (k === "arrowleft" || k === "a") kb.left = true;
@@ -479,6 +486,56 @@ function bindInput() {
     else if (k === "arrowdown" || k === "s") kb.down = false;
   });
 }
+/* ---------- 十字キー ---------- */
+function bindPad() {
+  var dirs = { "pad-up": "up", "pad-down": "down", "pad-left": "left", "pad-right": "right" };
+  Object.keys(dirs).forEach(function (id) {
+    var el = $(id);
+    if (!el || typeof el.addEventListener !== "function") return;
+    var dir = dirs[id], pid = null;
+    function on(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      ac();
+      if (pid !== null) return;
+      pid = (e && e.pointerId != null) ? e.pointerId : "mouse";
+      pad[dir] = true;
+      padBtnClass(el, true);
+      try { el.setPointerCapture(pid); } catch (err) {}
+    }
+    function off(e) {
+      if (pid === null) return;
+      if (e && e.pointerId != null && e.pointerId !== pid) return;
+      pid = null;
+      pad[dir] = false;
+      padBtnClass(el, false);
+    }
+    el.addEventListener("pointerdown", on);
+    el.addEventListener("pointerup", off);
+    el.addEventListener("pointercancel", off);
+    el.addEventListener("lostpointercapture", off);
+    el.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  });
+}
+
+/* ---------- 丸ボタン（手段） ---------- */
+function bindTools() {
+  ["punch", "beam", "cursor", "thin", "dogeza", "window"].forEach(function (id) {
+    var btn = $("tool-" + id);
+    if (!btn || typeof btn.addEventListener !== "function") return;
+    var lastFire = -1e9;
+    function fire(e) {
+      var now = performance.now();
+      if (now - lastFire < 350) return; // pointerdown→click の二重発火を抑止
+      lastFire = now;
+      if (e && e.preventDefault) e.preventDefault();
+      ac();
+      useTool(id);
+    }
+    btn.addEventListener("pointerdown", fire);
+    btn.addEventListener("click", fire);
+  });
+}
+
 function useTool(id) {
   if (state !== "play" || !world || world.over) return;
   if (L.applyTool(world, id)) { if (TOOL_SND[id]) TOOL_SND[id](); drainEvents(); updateToolButtons(); }
@@ -515,9 +572,8 @@ document.addEventListener("DOMContentLoaded", function () {
     if (state === "intro") { $("stage-overlay").style.display = "none"; state = "play"; }
     else if (state === "stageclear") { setupStage(run.stage + 1); }
   });
-  ["punch", "beam", "cursor", "thin", "dogeza", "window"].forEach(function (id) {
-    $("tool-" + id).addEventListener("click", function () { useTool(id); });
-  });
+  bindPad();
+  bindTools();
   $("btn-quit").addEventListener("click", renderTitle);
   $("btn-again").addEventListener("click", function () { ac(); startRun(); });
   $("btn-title").addEventListener("click", renderTitle);
@@ -536,8 +592,10 @@ window.ManinGame = {
   getState: function () { return state; },
   pressOverlay: function () { $("ov-btn").click(); },
   useTool: useTool,
-  setJoy: function (dx, dy) { joy.active = true; joy.ox = 210; joy.oy = 400; joy.dx = dx; joy.dy = dy; },
-  clearJoy: function () { joy.active = false; joy.dx = 0; joy.dy = 0; },
+  setJoy: function (dx, dy) { extVec.active = true; extVec.x = dx; extVec.y = dy; },
+  clearJoy: function () { extVec.active = false; extVec.x = 0; extVec.y = 0; },
+  pressPad: function (dir, on) { if (dir in pad) pad[dir] = !!on; },
+  getPad: function () { return { up: pad.up, down: pad.down, left: pad.left, right: pad.right }; },
   setPtr: function (x, y) { ptr.x = x; ptr.y = y; }
 };
 })();

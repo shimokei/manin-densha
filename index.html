@@ -11,8 +11,8 @@
 <meta property="og:title" content="満員電車になんとかして乗る.com">
 <meta property="og:description" content="乗車率最大290%。キャラを自分で操作して満員電車に押し込むアクション。ビームも土下座も窓もあり。なんとしてもこの電車にのれ！">
 <meta property="og:type" content="website">
-<link rel="stylesheet" href="assets/common.css?v=2">
-<script src="assets/analytics.js?v=2"></script>
+<link rel="stylesheet" href="assets/common.css?v=3">
+<script src="assets/analytics.js?v=3"></script>
 <style>
   body { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
   .sprites-row { display:flex; align-items:flex-end; gap:10px; justify-content:center; margin:8px 0; }
@@ -26,14 +26,45 @@
   #stage-overlay { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
     background:rgba(16,18,24,.72); border-radius:12px; z-index:5; padding:14px; }
   #stage-overlay .ov-box { background:var(--cp-surface); color:var(--cp-text); border-radius:12px; padding:16px; max-width:340px; text-align:center; }
-  #tool-bar { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-width:430px; margin:8px auto 0; }
-  .tool-btn { position:relative; min-height:52px; padding:8px 4px; border:2px solid var(--cp-border); border-radius:12px;
-    background:var(--cp-surface); color:var(--cp-text); font-size:.92rem; font-weight:700; cursor:pointer; }
-  .tool-btn small { display:block; font-weight:400; font-size:.72rem; color:var(--cp-muted); }
-  .tool-btn:disabled { opacity:.45; cursor:default; }
-  .tool-btn.ready { border-color:var(--cp-accent); }
+  /* ---------- ゲームパッド風コントローラ（Canvas上にオーバーレイ） ---------- */
+  #pad-ui { position:absolute; left:0; right:0; bottom:0; height:202px; display:none;
+    pointer-events:none; z-index:4; -webkit-touch-callout:none; }
+  /* 左下：十字キー（3x3配置の上下左右＋中央ハブ） */
+  .dpad { position:absolute; left:10px; bottom:12px; width:150px; height:150px; }
+  .pad-btn { position:absolute; width:50px; height:50px; padding:0; pointer-events:auto; touch-action:none;
+    background:rgba(22,25,32,.52); border:2px solid rgba(255,255,255,.55); border-radius:12px;
+    color:#fff; font-size:1.05rem; line-height:1; cursor:pointer; backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px); }
+  .pad-btn.on { background:var(--cp-accent); border-color:#fff; transform:scale(.93); }
+  #pad-up    { left:50px; top:0;    border-radius:12px 12px 6px 6px; }
+  #pad-left  { left:0;    top:50px; border-radius:12px 6px 6px 12px; }
+  #pad-right { left:100px; top:50px; border-radius:6px 12px 12px 6px; }
+  #pad-down  { left:50px; top:100px; border-radius:6px 6px 12px 12px; }
+  .pad-hub { position:absolute; left:50px; top:50px; width:50px; height:50px;
+    background:rgba(22,25,32,.52); border:2px solid rgba(255,255,255,.35); }
+  /* 右下：丸ボタン（ダイヤモンド配置＋小ボタン2つ） */
+  .abtn-cluster { position:absolute; right:10px; bottom:12px; width:158px; height:190px; }
+  .tool-btn { position:absolute; border-radius:50%; pointer-events:auto; touch-action:none;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+    width:54px; height:54px; padding:2px;
+    background:rgba(22,25,32,.52); border:2px solid rgba(255,255,255,.55);
+    color:#fff; font-weight:700; cursor:pointer; backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px); }
+  .tool-btn .tb-ico { font-size:1.12rem; line-height:1; pointer-events:none; }
+  .tool-btn .tb-sub { font-size:.5rem; font-weight:400; line-height:1.15; color:#e8e8e8; pointer-events:none; }
+  .tool-btn:disabled { opacity:.5; cursor:default; }
+  .tool-btn.ready { border-color:#f5c542; }
   .tool-btn.active-tool { background:var(--cp-accent); color:#fff; }
-  .tool-btn:active:not(:disabled) { transform:scale(.97); }
+  .tool-btn:active:not(:disabled) { transform:scale(.93); }
+  #tool-beam   { left:52px; top:0; }
+  #tool-thin    { left:0;    top:48px; }
+  #tool-punch  { right:0;   top:44px; width:62px; height:62px; border-color:var(--cp-accent); }
+  #tool-punch .tb-ico { font-size:1.35rem; }
+  #tool-cursor { left:52px; top:100px; }
+  #tool-dogeza { left:14px;  top:146px; width:44px; height:44px; }
+  #tool-dogeza .tb-ico { font-size:.95rem; }
+  #tool-dogeza .tb-sub { display:none; }
+  #tool-window { right:14px; top:146px; width:44px; height:44px; }
+  #tool-window .tb-ico { font-size:.95rem; }
+  #tool-window .tb-sub { display:none; }
   .hud-row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; }
   .big-time { font-size:1.25rem; font-weight:800; }
   .ending-gag { border:3px solid var(--cp-accent); }
@@ -62,14 +93,14 @@
       <div class="sprites-row">
         <canvas id="title-salary"></canvas><canvas id="title-hero"></canvas><canvas id="title-lady"></canvas>
       </div>
-      <p>乗車率最大290%。今度は<b>キャラを自分で操作</b>して押し込む。<br>スティックで人波をかき分け、奥の「乗車ライン」まで到達すれば乗車成功。<br>カーソルで人をずらしてもいい。ビームを撃ってもいい。土下座してもいい。窓から入ってもいい。<b>何をしてもオッケー。</b>ただし迷惑度100で通報。</p>
+      <p>乗車率最大290%。今度は<b>キャラを自分で操作</b>して押し込む。<br>左下の十字キーで人波をかき分け、奥の「乗車ライン」まで到達すれば乗車成功。<br>カーソルで人をずらしてもいい。ビームを撃ってもいい。土下座してもいい。窓から入ってもいい。<b>何をしてもオッケー。</b>ただし迷惑度100で通報。</p>
       <p><button class="cp-btn" id="btn-start" type="button">▶ ホームへ出る</button></p>
       <p>
         <button class="cp-btn secondary" id="btn-zukan" type="button">📖 エンディング図鑑</button>
         <button class="cp-btn secondary" id="btn-sound" type="button">🔊 音ON</button>
       </p>
       <p class="cp-meta" id="title-rec"></p>
-      <p class="cp-meta">遊び方：画面をドラッグ（スティック）で移動。手段ボタンは操作中に使う：👊パンチ（吹っ飛ばす）／⚡ビーム（前方の人を縮める）／👆カーソル（指で人を弾く、発動中はドラッグで操作）／📄うすく（紙のように薄くなって滑り込む）／🙇土下座（周りが道を開ける、迷惑度も下がる）／🪟窓から（窓の前で使うと車内へ飛び込む）。駅は全3駅、進むほど混む。PCはWASD・矢印キー＋J/K/L/T/G/Hでも遊べる。</p>
+      <p class="cp-meta">遊び方：左下の十字キーで移動（押しっぱなし・斜めOK）。右下の丸ボタンは操作中に使う手段：👊パンチ（吹っ飛ばす）／⚡ビーム（前方の人を縮める）／👆カーソル（指で人を弾く、発動中は画面ドラッグでカーソル操作、移動は十字キーのまま）／📄うすく（紙のように薄くなって滑り込む）／🙇土下座（周りが道を開ける、迷惑度も下がる）／🪟窓から（窓の前で使うと車内へ飛び込む）。駅は全3駅、進むほど混む。PCはWASD・矢印キー＋J/K/L/T/G/Hでも遊べる。</p>
     </div>
   </div>
 
@@ -90,18 +121,28 @@
           <p id="ov-text"></p>
           <p><button class="cp-btn" id="ov-btn" type="button">▶ 乗り込む</button></p>
         </div></div>
+        <!-- ゲームパッド風コントローラ：左=十字キー／右=丸ボタン（プレイ中のみ表示） -->
+        <div id="pad-ui">
+          <div class="dpad">
+            <button class="pad-btn" id="pad-up" type="button" aria-label="上へ移動">▲</button>
+            <button class="pad-btn" id="pad-left" type="button" aria-label="左へ移動">◀</button>
+            <div class="pad-hub"></div>
+            <button class="pad-btn" id="pad-right" type="button" aria-label="右へ移動">▶</button>
+            <button class="pad-btn" id="pad-down" type="button" aria-label="下へ移動">▼</button>
+          </div>
+          <div class="abtn-cluster">
+            <button class="tool-btn" id="tool-beam" type="button"><span class="tb-ico">⚡</span><span class="tb-sub">前方を縮める</span></button>
+            <button class="tool-btn" id="tool-thin" type="button"><span class="tb-ico">📄</span><span class="tb-sub">薄くなって滑る</span></button>
+            <button class="tool-btn" id="tool-punch" type="button"><span class="tb-ico">👊</span><span class="tb-sub">吹っ飛ばす</span></button>
+            <button class="tool-btn" id="tool-cursor" type="button"><span class="tb-ico">👆</span><span class="tb-sub">指で弾く</span></button>
+            <button class="tool-btn" id="tool-dogeza" type="button"><span class="tb-ico">🙇</span><span class="tb-sub">道が開ける</span></button>
+            <button class="tool-btn" id="tool-window" type="button"><span class="tb-ico">🪟</span><span class="tb-sub">窓の前で使う</span></button>
+          </div>
+        </div>
       </div>
       <div class="hud-row"><span>😤 迷惑度 <b id="hud-annoy-num">0</b></span><span class="cp-meta">100で通報</span></div>
       <div class="bar-wrap"><div id="hud-annoybar"></div></div>
-      <div id="tool-bar">
-        <button class="tool-btn" id="tool-punch" type="button">👊 パンチ<small>吹っ飛ばす</small></button>
-        <button class="tool-btn" id="tool-beam" type="button">⚡ ビーム<small>前方を縮める</small></button>
-        <button class="tool-btn" id="tool-cursor" type="button">👆 カーソル<small>指で弾く</small></button>
-        <button class="tool-btn" id="tool-thin" type="button">📄 うすく<small>薄くなって滑る</small></button>
-        <button class="tool-btn" id="tool-dogeza" type="button">🙇 土下座<small>道が開ける</small></button>
-        <button class="tool-btn" id="tool-window" type="button">🪟 窓から<small>窓の前で使う</small></button>
-      </div>
-      <p class="cp-meta" style="text-align:center">ドラッグで移動（カーソル発動中は指カーソルを操作）／ 奥の金のラインまで入れば乗車成功</p>
+      <p class="cp-meta" style="text-align:center">左の十字キーで移動／右の丸ボタンで手段／カーソル発動中は画面ドラッグで指カーソルを操作（移動は十字キー）／ 奥の金のラインまで入れば乗車成功</p>
       <p style="text-align:center"><button class="cp-btn secondary" id="btn-quit" type="button">タイトルへもどる</button></p>
     </div>
   </div>
@@ -135,7 +176,7 @@
 
   <footer class="cp-footer">あそびば</footer>
 </div>
-<script src="assets/logic.js?v=2"></script>
-<script src="assets/game.js?v=2"></script>
+<script src="assets/logic.js?v=3"></script>
+<script src="assets/game.js?v=3"></script>
 </body>
 </html>
