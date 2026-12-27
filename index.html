@@ -7,40 +7,47 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>満員電車になんとかして乗る.com | あそびば</title>
-<meta name="description" content="満員電車に乗るためなら何をしてもいいゲーム。カーソル、ビーム、土下座、体を薄くする。なんとしてもこの電車にのれ！全部ドット絵。">
+<meta name="description" content="満員電車に乗るためなら何をしてもいい、キャラ操作型アクションゲーム。自分で押し込んで、カーソル・ビーム・土下座・窓から侵入。なんとしてもこの電車にのれ！全部ドット絵。">
 <meta property="og:title" content="満員電車になんとかして乗る.com">
-<meta property="og:description" content="乗車率250%。カーソルで人をずらし、ビームを撃ち、土下座する。なんとしてもこの電車にのれ！">
+<meta property="og:description" content="乗車率最大290%。キャラを自分で操作して満員電車に押し込むアクション。ビームも土下座も窓もあり。なんとしてもこの電車にのれ！">
 <meta property="og:type" content="website">
-<link rel="stylesheet" href="assets/common.css?v=1">
-<script src="assets/analytics.js?v=1"></script>
+<link rel="stylesheet" href="assets/common.css?v=2">
+<script src="assets/analytics.js?v=2"></script>
 <style>
   body { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
   .sprites-row { display:flex; align-items:flex-end; gap:10px; justify-content:center; margin:8px 0; }
-  .sprites-row canvas, .crowd-sprite, #hero-sprite, .cursor-sprite { image-rendering: pixelated; }
-  .choice-btn { display:block; width:100%; text-align:left; margin:8px 0; padding:14px; min-height:48px;
-    background:var(--cp-surface); color:var(--cp-text); border:2px solid var(--cp-border); border-radius:12px; font-size:1rem; cursor:pointer; }
-  .choice-btn:active { border-color:var(--cp-accent); transform:scale(.99); }
-  .announce { background:var(--cp-accent-soft); border-radius:10px; padding:10px 12px; font-size:.92rem; }
-  .react { min-height:1.7em; font-weight:700; }
-  #act-area { position:relative; border:3px solid var(--cp-border); border-radius:14px; padding:12px; cursor:pointer; overflow:hidden; }
-  #act-crowd { position:relative; height:120px; }
-  .crowd-sprite { position:absolute; bottom:26px; }
-  #hero-sprite { position:absolute; bottom:22px; left:2%; transition:transform .08s; z-index:2; }
-  .cursor-sprite { position:absolute; top:0; right:8%; }
-  .shake { animation:shk .12s; }
-  @keyframes shk { 0%{transform:translateX(0)} 50%{transform:translateX(-3px)} 100%{transform:translateX(0)} }
-  .bar-wrap { background:var(--cp-border); border-radius:999px; height:20px; overflow:hidden; margin:10px 0; }
-  #act-progress { height:100%; width:100%; background:var(--cp-accent); transform:scaleX(0); transform-origin:left; }
-  .big-time { font-size:1.6rem; font-weight:800; text-align:center; }
+  .sprites-row canvas { image-rendering: pixelated; }
+  .announce { background:var(--cp-accent-soft); border-radius:10px; padding:8px 12px; font-size:.9rem; min-height:2.6em; }
+  .bar-wrap { background:var(--cp-border); border-radius:999px; height:16px; overflow:hidden; margin:6px 0; }
+  #hud-timebar { height:100%; width:100%; background:#2e9e5b; transform-origin:left; }
+  #hud-annoybar { height:100%; width:100%; background:#e4a72e; transform-origin:left; transform:scaleX(0); }
+  .cv-wrap { position:relative; margin:8px auto; max-width:430px; }
+  #cv { display:block; width:100%; height:auto; border:3px solid var(--cp-border); border-radius:12px; touch-action:none; background:#e8edf2; }
+  #stage-overlay { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    background:rgba(16,18,24,.72); border-radius:12px; z-index:5; padding:14px; }
+  #stage-overlay .ov-box { background:var(--cp-surface); color:var(--cp-text); border-radius:12px; padding:16px; max-width:340px; text-align:center; }
+  #tool-bar { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-width:430px; margin:8px auto 0; }
+  .tool-btn { position:relative; min-height:52px; padding:8px 4px; border:2px solid var(--cp-border); border-radius:12px;
+    background:var(--cp-surface); color:var(--cp-text); font-size:.92rem; font-weight:700; cursor:pointer; }
+  .tool-btn small { display:block; font-weight:400; font-size:.72rem; color:var(--cp-muted); }
+  .tool-btn:disabled { opacity:.45; cursor:default; }
+  .tool-btn.ready { border-color:var(--cp-accent); }
+  .tool-btn.active-tool { background:var(--cp-accent); color:#fff; }
+  .tool-btn:active:not(:disabled) { transform:scale(.97); }
+  .hud-row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .big-time { font-size:1.25rem; font-weight:800; }
   .ending-gag { border:3px solid var(--cp-accent); }
   .ending-win { border:3px solid #2e9e5b; }
-  .ending-fail { filter:none; border:3px solid var(--cp-border); }
+  .ending-fail { border:3px solid var(--cp-border); }
   .ending-fail #res-title { color:var(--cp-muted); }
   .ending-pain { border:3px solid #d23b3b; background:#2a1215; color:#f5dede; }
   .ending-wait { border:3px dashed var(--cp-border); }
+  .stage-row { padding:8px 10px; border-bottom:1px solid var(--cp-border); }
+  .stage-row.here { border:2px solid #f5c542; border-radius:8px; font-weight:700; }
+  .stage-row:not(.got) { color:var(--cp-muted); }
   .zukan-row { padding:8px 10px; border-bottom:1px solid var(--cp-border); }
   .zukan-row:not(.got) { color:var(--cp-muted); }
-  button:focus-visible, .choice-btn:focus-visible { outline:3px solid var(--cp-accent); outline-offset:2px; }
+  button:focus-visible, .tool-btn:focus-visible { outline:3px solid var(--cp-accent); outline-offset:2px; }
 </style>
 </head>
 <body>
@@ -55,39 +62,47 @@
       <div class="sprites-row">
         <canvas id="title-salary"></canvas><canvas id="title-hero"></canvas><canvas id="title-lady"></canvas>
       </div>
-      <p>乗車率250%。ドアは開いた。あとは、なんとしても乗るだけ。<br>カーソルで人をずらしてもいい。ビームを撃ってもいい。土下座してもいい。<b>何をしてもオッケー。</b></p>
+      <p>乗車率最大290%。今度は<b>キャラを自分で操作</b>して押し込む。<br>スティックで人波をかき分け、奥の「乗車ライン」まで到達すれば乗車成功。<br>カーソルで人をずらしてもいい。ビームを撃ってもいい。土下座してもいい。窓から入ってもいい。<b>何をしてもオッケー。</b>ただし迷惑度100で通報。</p>
       <p><button class="cp-btn" id="btn-start" type="button">▶ ホームへ出る</button></p>
       <p>
         <button class="cp-btn secondary" id="btn-zukan" type="button">📖 エンディング図鑑</button>
         <button class="cp-btn secondary" id="btn-sound" type="button">🔊 音ON</button>
       </p>
       <p class="cp-meta" id="title-rec"></p>
-      <p class="cp-meta">遊び方：場面ごとに手段を3回選ぶ（混み率と迷惑度が変わる）→ 最後は8秒連打で押し込んで乗る。迷惑度100で通報。やりすぎ注意。</p>
+      <p class="cp-meta">遊び方：画面をドラッグ（スティック）で移動。手段ボタンは操作中に使う：👊パンチ（吹っ飛ばす）／⚡ビーム（前方の人を縮める）／👆カーソル（指で人を弾く、発動中はドラッグで操作）／📄うすく（紙のように薄くなって滑り込む）／🙇土下座（周りが道を開ける、迷惑度も下がる）／🪟窓から（窓の前で使うと車内へ飛び込む）。駅は全3駅、進むほど混む。PCはWASD・矢印キー＋J/K/L/T/G/Hでも遊べる。</p>
     </div>
   </div>
 
-  <!-- 前半：手段選択 -->
-  <div id="scr-prep" style="display:none">
-    <div class="cp-card">
-      <h2 id="prep-title"></h2>
-      <p class="announce" id="prep-announce"></p>
-      <p id="prep-meters"></p>
-      <div id="prep-choices"></div>
-      <p class="react" id="prep-react"></p>
-    </div>
-  </div>
-
-  <!-- 後半：乗り込みアクション -->
-  <div id="scr-action" style="display:none">
-    <div class="cp-card">
-      <h2>🚪 のりこめ！連打で押し込め！</h2>
-      <p id="act-info"></p>
-      <div class="big-time">発車まで <span id="act-time">8.0</span> 秒　<span id="act-count">0 連打</span></div>
-      <div class="bar-wrap"><div id="act-progress"></div></div>
-      <div id="act-area">
-        <div id="act-crowd"></div>
-        <p class="cp-meta" style="text-align:center">ここを連打！ 自分（青）がドアにめり込めば乗車成功</p>
+  <!-- ゲーム -->
+  <div id="scr-game" style="display:none">
+    <div class="cp-card" style="padding:12px">
+      <div class="hud-row">
+        <b id="hud-stage"></b>
+        <span class="cp-meta" id="hud-crowd"></span>
+        <span class="big-time">発車まで <span id="hud-time">30.0</span> 秒</span>
       </div>
+      <div class="bar-wrap"><div id="hud-timebar"></div></div>
+      <p class="announce" id="hud-announce"></p>
+      <div class="cv-wrap">
+        <canvas id="cv" width="840" height="1280"></canvas>
+        <div id="stage-overlay"><div class="ov-box">
+          <h2 id="ov-title"></h2>
+          <p id="ov-text"></p>
+          <p><button class="cp-btn" id="ov-btn" type="button">▶ 乗り込む</button></p>
+        </div></div>
+      </div>
+      <div class="hud-row"><span>😤 迷惑度 <b id="hud-annoy-num">0</b></span><span class="cp-meta">100で通報</span></div>
+      <div class="bar-wrap"><div id="hud-annoybar"></div></div>
+      <div id="tool-bar">
+        <button class="tool-btn" id="tool-punch" type="button">👊 パンチ<small>吹っ飛ばす</small></button>
+        <button class="tool-btn" id="tool-beam" type="button">⚡ ビーム<small>前方を縮める</small></button>
+        <button class="tool-btn" id="tool-cursor" type="button">👆 カーソル<small>指で弾く</small></button>
+        <button class="tool-btn" id="tool-thin" type="button">📄 うすく<small>薄くなって滑る</small></button>
+        <button class="tool-btn" id="tool-dogeza" type="button">🙇 土下座<small>道が開ける</small></button>
+        <button class="tool-btn" id="tool-window" type="button">🪟 窓から<small>窓の前で使う</small></button>
+      </div>
+      <p class="cp-meta" style="text-align:center">ドラッグで移動（カーソル発動中は指カーソルを操作）／ 奥の金のラインまで入れば乗車成功</p>
+      <p style="text-align:center"><button class="cp-btn secondary" id="btn-quit" type="button">タイトルへもどる</button></p>
     </div>
   </div>
 
@@ -98,6 +113,8 @@
       <h2 id="res-title"></h2>
       <p id="res-text"></p>
       <p><i id="res-last"></i></p>
+      <h3 style="margin:.6em 0 .2em">🚉 ここまで行けた</h3>
+      <div id="res-stages"></div>
       <p class="cp-meta" id="res-stats"></p>
       <p>
         <button class="cp-btn" id="btn-again" type="button">もう一度乗る</button>
@@ -118,7 +135,7 @@
 
   <footer class="cp-footer">あそびば</footer>
 </div>
-<script src="assets/logic.js?v=1"></script>
-<script src="assets/game.js?v=1"></script>
+<script src="assets/logic.js?v=2"></script>
+<script src="assets/game.js?v=2"></script>
 </body>
 </html>
