@@ -11,25 +11,25 @@ var FIELD = {
   WALL_Y: 302,            // 車体壁（ドア/窓の帯）の中心線
   DOOR_X0: 170, DOOR_X1: 250,   // ドアの隙間（ここだけ壁を抜けられる）
   WIN_X0: 44, WIN_X1: 108,      // 窓の位置（物理的には抜けられない。窓ツールで飛び込む）
-  GOAL_Y: 108,            // このラインより奥（上）まで入れば乗車成功
+  GOAL_Y: 96,             // このラインより奥（上）まで入れば乗車成功
   DOOR_BAND0: 276, DOOR_BAND1: 328, // タイムアップ時にここにいると「挟まれた」
   START_X: 210, START_Y: 585
 };
 var PLAYER_R = 15, PLAYER_R_THIN = 8;
-var PLAYER_MAXV = 245, PLAYER_MAXV_THIN = 285;
+var PLAYER_MAXV = 205, PLAYER_MAXV_THIN = 285;
 
 /* ---------- ステージ ---------- */
 var STAGES = [
   { id: "start", name: "第1駅：地元の始発駅", crowdRate: 210, time: 30,
-    inside: 16, heavy: 1, platform: 4, spring: 3.4, drift: 0,
+    inside: 16, heavy: 1, guards: 0, platform: 4, spring: 3.4, drift: 0,
     intro: "朝7時12分。乗車率210%。まだ序の口だ、と言い聞かせる。",
     announce: "まもなくドアが閉まります。駆け込み乗車は、おやめください。" },
   { id: "transfer", name: "第2駅：乗り換え駅ラッシュ", crowdRate: 250, time: 28,
-    inside: 22, heavy: 2, platform: 6, spring: 3.8, drift: 0,
-    intro: "乗り換え駅。人の量が一段上がった。ドア前には狛犬が増えている。",
+    inside: 26, heavy: 3, guards: 2, upper: 3, doorMin: 11, platform: 6, spring: 4.8, drift: 22,
+    intro: "乗り換え駅。人の量が一段上がった。ドア前には狛犬が増えている。車内からも、じわじわ押し返してくる。",
     announce: "大変混雑しております。あと少し、奥へお詰めください。（詰める場所の心当たりはありません）" },
   { id: "last", name: "第3駅：終電前の魔界", crowdRate: 290, time: 26,
-    inside: 28, heavy: 3, platform: 8, spring: 4.3, drift: 20,
+    inside: 30, heavy: 4, guards: 3, upper: 4, doorMin: 12, platform: 8, spring: 5.2, drift: 30,
     intro: "終電前。乗車率290%。車内の全員が、少しずつドアへ押し寄せている。地獄絵図。",
     announce: "終電です。これを逃すと、タクシー代が家計を直撃します。……がんばってください。" }
 ];
@@ -86,9 +86,31 @@ function createWorld(stageIdx, seed, carryAnnoy) {
     } while (!farFromOthers(x, y, 30) && tries < 24);
     addP(x, y, false, PTYPES[Math.floor(rnd() * PTYPES.length)]);
   }
+  // ドア前の密度保証：配置の偏りで「たまたま空いているレーン」ができないよう最低人数を補充
+  if (st.doorMin) {
+    var inZone = 0, zi;
+    for (zi = 0; zi < ps.length; zi++) {
+      if (ps[zi].x > 125 && ps[zi].x < 295 && ps[zi].y > 185 && ps[zi].y < 292) inZone++;
+    }
+    var need = st.doorMin - inZone, guard2 = 0;
+    while (need > 0 && guard2 < 40) {
+      var zx = 135 + rnd() * 150, zy = 195 + rnd() * 88;
+      if (farFromOthers(zx, zy, 27)) { addP(zx, zy, false, PTYPES[Math.floor(rnd() * PTYPES.length)]); need--; }
+      guard2++;
+    }
+  }
   // 狛犬（ドア前の門番、重い）
   for (var h = 0; h < st.heavy; h++) {
     addP(210 + (h - (st.heavy - 1) / 2) * 46, 258, true, "ojisan");
+  }
+  // 第二の門番（ドアを抜けた先の通路を塞ぐ重い乗客。第2駅以降）
+  for (var g = 0; g < (st.guards || 0); g++) {
+    addP(210 + (g - ((st.guards || 0) - 1) / 2) * 38, 222, true, "ojisan");
+  }
+  // 奥の番人（乗車ライン手前に居座る乗客。第2駅以降、ゴール前を空にしない）
+  for (var u = 0; u < (st.upper || 0); u++) {
+    var ux = (st.upper === 1) ? 210 : 70 + u * (280 / ((st.upper || 1) - 1)) + (rnd() * 24 - 12);
+    addP(ux, 128 + rnd() * 42, false, PTYPES[Math.floor(rnd() * PTYPES.length)]);
   }
   // ホームの乗客
   for (var j = 0; j < st.platform; j++) {
@@ -153,7 +175,7 @@ function applyTool(w, id) {
       var along = dx * p.faceX + dy * p.faceY;
       var perp = Math.abs(dx * (-p.faceY) + dy * p.faceX);
       if (along > 0 && along < 160 && perp < 56) {
-        q.shrinkT = 3.5; q.vx += p.faceX * 90; q.vy += p.faceY * 90; hits2++;
+        q.shrinkT = 3.0; q.vx += p.faceX * 90; q.vy += p.faceY * 90; hits2++;
       }
     }
     addAnnoy(w, 10 + hits2);
@@ -227,7 +249,7 @@ function stepWorld(w, input) {
   var maxv = p.thinT > 0 ? PLAYER_MAXV_THIN : PLAYER_MAXV;
   // 人混みドラッグ：体に触れている乗客が多いほど進めない（前フレームの接触数で判定）
   if (p.thinT <= 0) {
-    if (p.contacts >= 3) maxv *= 0.42; else if (p.contacts === 2) maxv *= 0.62; else if (p.contacts === 1) maxv *= 0.85;
+    if (p.contacts >= 3) maxv *= 0.24; else if (p.contacts === 2) maxv *= 0.42; else if (p.contacts === 1) maxv *= 0.78;
   }
   var immobile = w.dogezaT > 0;
   var cvx = immobile ? 0 : mx * maxv, cvy = immobile ? 0 : my * maxv;
@@ -291,8 +313,8 @@ function stepWorld(w, input) {
       if ((a === p || b === p) && w.shoveCd <= 0) {
         var other = a === p ? b : a;
         var rel = Math.abs((other.vx - p.vx) * nx + (other.vy - p.vy) * ny);
-        if (rel > 150) {
-          w.shoveCd = 0.6; w.stats.shoves++;
+        if (rel > 185) {
+          w.shoveCd = 0.9; w.stats.shoves++;
           addAnnoy(w, 1);
           w.events.push({ type: "shove", x: other.x, y: other.y });
         }
